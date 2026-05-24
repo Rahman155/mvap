@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartPoS PWA</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 font-sans antialiased text-gray-900">
+
+    <!-- Top Navigation (Akan disembunyikan jika belum login) -->
+    <nav id="main-nav" class="bg-indigo-600 text-white shadow-md hidden">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <span class="font-bold text-xl tracking-tight">SmartPoS ⚡</span>
+                <span id="user-badge" class="bg-indigo-800 text-xs px-2 py-1 rounded text-indigo-200"></span>
+            </div>
+            <div class="flex space-x-2 sm:space-x-4 items-center">
+                
+                <a id="nav-owner" href="#owner" class="px-3 py-2 rounded hover:bg-indigo-700 transition text-sm">Owner</a>
+                <button id="btn-logout" class="ml-4 bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded text-sm font-semibold transition">
+                    Keluar
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main View Container -->
+    <main id="app-container" class="max-w-7xl mx-auto p-4 md:p-6"></main>
+
+    <script type="module">
+        import loginView from './js/views/login.js';
+        import cashierView from './js/views/cashier.js';
+        import ownerView from './js/views/owner.js';
+
+        const container = document.getElementById('app-container');
+        const nav = document.getElementById('main-nav');
+        const userBadge = document.getElementById('user-badge');
+
+        // Fungsi mengecek sesi aktif
+        function getUserSession() {
+            const session = sessionStorage.getItem('pos_user');
+            return session ? JSON.parse(session) : null;
+        }
+
+        function router() {
+            const user = getUserSession();
+            const hash = window.location.hash || '#kasir';
+            container.innerHTML = '';
+
+            // Guard 1: Jika belum login, paksa ke view login
+            if (!user) {
+                nav.classList.add('hidden');
+                loginView.render(container, (userData) => {
+                    sessionStorage.setItem('pos_user', JSON.stringify(userData));
+                    // Arahkan ke halaman sesuai hak aksesnya setelah login sukses
+                    window.location.hash = userData.role === 'owner' ? '#owner' : '#kasir';
+                    router();
+                });
+                return;
+            }
+
+            // Konfigurasi Navigasi jika sudah login
+            nav.classList.remove('hidden');
+            userBadge.innerText = `${user.name} (${user.role.toUpperCase()})`;
+            
+            // Hak Akses Kontrol Menu Navigasi
+            const navOwner = document.getElementById('nav-owner');
+            if (user.role === 'kasir') {
+                navOwner.classList.add('hidden'); // Sembunyikan menu owner dari kasir
+            } else {
+                navOwner.classList.remove('hidden');
+            }
+
+            // Guard 2: Proteksi Route / Halaman berdasarkan Role
+            if (hash === '#kasir') {
+                cashierView.render(container);
+            } else if (hash === '#owner') {
+                if (user.role !== 'owner') {
+                    alert("Akses Ditolak! Halaman ini hanya untuk Owner.");
+                    window.location.hash = '#kasir';
+                    return;
+                }
+                ownerView.render(container);
+            }
+        }
+
+        // Tombol Keluar / Logout
+        document.getElementById('btn-logout').onclick = function() {
+            sessionStorage.removeItem('pos_user');
+            window.location.hash = '#login';
+            router();
+        };
+
+        window.addEventListener('hashchange', router);
+        window.addEventListener('load', router);
+
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('./sw.js').catch(err => console.error(err));
+        }
+    </script>
+</body>
+</html>
